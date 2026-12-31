@@ -41,7 +41,7 @@ fn station_check(
         };
 
         // Check if station is enabled
-        if !mod_hands_on_vanilla::is_station_enabled(screen_id) {
+        if !hands_on_vanilla::is_station_enabled(screen_id) {
             return; // Let vanilla handle it
         }
 
