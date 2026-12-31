@@ -1,0 +1,13 @@
+[package]
+name = "hands-on-vanilla"
+version = "0.1.0"
+edition = "2024"
+description = "Hands-On Vanilla port for Horizon Rust Loader - in-world block stations"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

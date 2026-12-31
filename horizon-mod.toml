@@ -1,0 +1,21 @@
+id = "hands-on-vanilla"
+name = "Hands-On Vanilla"
+version = "0.1.0"
+description = "Hands-On Vanilla port for Horizon Rust Loader - in-world block stations"
+authors = ["pocky", "port by community"]
+license = "MIT"
+credits = "Original mod by Pocky (MIT License). Port to Horizon Rust Loader"
+homepage = "https://github.com/Pocky-l/handson-vanilla"
+issues = "https://github.com/Pocky-l/handson-vanilla/issues"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+
+[native]
+game = "26.4.1"
+horizon = "latest"
+
+[[native.mixin]]
+id = "hands_on_stations"
+target = "horizon_client::game::player::Player::use_item"
+kind = "HEAD"
