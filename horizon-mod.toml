@@ -18,10 +18,13 @@ mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
 id = "hands_on_stations"
-target = "horizon_client::game::player::Player::use_item"
+target = "horizon_client::game::native_hooks::use_item_on_block::Game<'_>::native_use_item_on_block"
 kind = "HEAD"
 helper = "src/mixins/station_check.rs"
 bindings = [
-    { name = "player", ty = "&mut Player<'_>", value = "&mut *self" },
-    { name = "item_stack", ty = "&mut ItemStack", value = "&mut item" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "click", ty = "&BlockClick<'_>", value = "&click" },
+    { name = "phase", ty = "UsePhase", value = "phase" },
+    { name = "cancellation_result", ty = "&mut InteractionResult", value = "&mut cancellation_result" },
+    { name = "cancelled", ty = "bool", value = "cancelled" },
 ]
