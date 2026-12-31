@@ -5,7 +5,7 @@ fn station_check(
     game: &mut Game<'_>,
     click: &BlockClick<'_>,
     phase: UsePhase,
-    cancellation_result: &mut InteractionResult,
+    cancellation_result: &mut mod_api::InteractionResult,
     canceled: &mut bool,
 ) {
     // Only handle the initial phase when a player right-clicks a block
@@ -46,7 +46,7 @@ fn station_check(
             }
 
             // Cancel the vanilla block interaction to open our in-world station instead
-            *cancellation_result = InteractionResult::Pass;
+            *cancellation_result = mod_api::InteractionResult::Pass;
             *canceled = true;
 
             // TODO: Open in-world station instead of vanilla screen
