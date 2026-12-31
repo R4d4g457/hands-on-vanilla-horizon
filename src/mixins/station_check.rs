@@ -25,7 +25,7 @@ fn station_check(
 
         // Check if the item is a block that has a station
         // Map item IDs to screen IDs
-        let screen_id = match item_id.as_str() {
+        let screen_id = match &*item_id {
             "minecraft:crafting_table" => "minecraft:crafting_table",
             "minecraft:furnace" => "minecraft:furnace",
             "minecraft:blast_furnace" => "minecraft:blast_furnace",
