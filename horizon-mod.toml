@@ -26,5 +26,5 @@ bindings = [
     { name = "click", ty = "&BlockClick<'_>", value = "&click" },
     { name = "phase", ty = "UsePhase", value = "phase" },
     { name = "cancellation_result", ty = "&mut InteractionResult", value = "&mut cancellation_result" },
-    { name = "cancelled", ty = "bool", value = "cancelled" },
+    { name = "canceled", ty = "&mut bool", value = "&mut canceled" },
 ]
