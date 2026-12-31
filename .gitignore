@@ -1,0 +1,16 @@
+# Cargo
+target/
+Cargo.lock
+
+# Horizon SDK cache
+.horizon/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

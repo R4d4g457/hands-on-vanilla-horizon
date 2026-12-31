@@ -1,11 +1,13 @@
 [package]
-name = "hands-on-vanilla"
+name = "hands_on_vanilla"
 version = "0.1.0"
 edition = "2024"
 description = "Hands-On Vanilla port for Horizon Rust Loader - in-world block stations"
 
 [dependencies]
+# The pinned SDK's API crate, fetched into .horizon/sdk/ by any `cargo horizon-mod` command
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+log = "0.4"
 
 [profile.release]
 opt-level = "z"

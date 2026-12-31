@@ -1,4 +1,4 @@
-id = "hands-on-vanilla"
+id = "hands_on_vanilla"
 name = "Hands-On Vanilla"
 version = "0.1.0"
 description = "Hands-On Vanilla port for Horizon Rust Loader - in-world block stations"
@@ -13,9 +13,15 @@ capabilities = ["registries"]
 
 [native]
 game = "26.4.1"
-horizon = "latest"
+horizon = "0ee5716f88bfaa425dfff7755b64244b5e99f17d"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
 id = "hands_on_stations"
 target = "horizon_client::game::player::Player::use_item"
 kind = "HEAD"
+helper = "src/mixins/station_check.rs"
+bindings = [
+    { name = "player", ty = "&mut Player<'_>", value = "&mut *self" },
+    { name = "item_stack", ty = "&mut ItemStack", value = "&mut item" },
+]
