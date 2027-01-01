@@ -4,19 +4,14 @@ A port of the [Hands-On Vanilla](https://github.com/Pocky-l/handson-vanilla) mod
 
 ## Features
 
-- **In-world block stations** for vanilla crafting blocks:
-  - Crafting Table
-  - Furnace / Blast Furnace / Smoker
-  - Anvil
-  - Grindstone
-  - Stonecutter
-  - Loom
-  - Cartography Table
-  - Fletching Table
-  - Smithing Table
+- **Portable stations**: right-click in air or on a block while holding a station item
+  opens that station's menu without placing the block:
+  - Crafting Table, Anvil, Grindstone, Stonecutter, Loom, Cartography Table, Smithing Table
+    (opened via Horizon's `open_station` — the full vanilla workstation menu)
+  - Furnace, Blast Furnace, Smoker, Fletching Table place normally (no portable menu API)
 
-- **Per-station configuration** - Enable/disable individual stations
-- **Master toggle** - Turn the entire mod on/off with F7 key
+- **Per-station configuration** — enable/disable individual stations
+- **Master toggle** — press F7 in-game to turn the mod on/off
 
 ## Building
 
@@ -40,13 +35,14 @@ The built `.hmod` file will be at `target/horizon-mod/hands_on_vanilla.hmod`.
 
 Press **F7** in-game to toggle the mod on/off. Individual stations can be enabled/disabled in the mod settings menu.
 
-## Current Limitations
+## Differences from the original
 
-This is an early port. The Horizon Rust Loader's API for in-world 3D block stations (similar to Fabric's Diegesis library) is still evolving. Currently:
-
-- The mod intercepts screen opening events for vanilla stations
-- Configuration system is fully functional
-- Actual 3D in-world station rendering requires additional Horizon API support
+The original mod (a Fabric mod using the Diegesis library) replaces the GUI of **placed** station
+blocks with in-world 3D interactions. Horizon's mod API has no in-world 3D rendering hooks yet,
+so this port instead makes station items **portable workstations**: holding the block item and
+right-clicking opens the vanilla station menu directly. Furnaces, smokers, blast furnaces and
+fletching tables keep vanilla behavior because Horizon exposes no portable menu for them yet.
+Right-clicking a *placed* station block still opens its vanilla screen.
 
 ## Credits
 

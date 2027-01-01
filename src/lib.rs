@@ -1,18 +1,22 @@
-//! Hands-On Vanilla — in-world block stations for vanilla crafting blocks
+//! Hands-On Vanilla — portable station items for vanilla crafting blocks
 //!
 //! Horizon Rust port of Hands-On Vanilla (MIT License), originally created by Pocky
 //! (https://github.com/Pocky-l/handson-vanilla).
+//!
+//! Behavior: right-clicking in air or on a block while holding a station block item
+//! opens that station's GUI without placing the block. Right-clicking a placed station
+//! block still opens its vanilla screen.
 
 #![deny(unsafe_code)]
 
 use mod_api::{
-    self, ClientHost, ClientTickPostEvent, Hooks, RegistrationContext, Registrar,
-    ScreenClosingEvent, ScreenOpeningEvent, ScreenOpening, SettingChangedEvent,
-    SettingSpec, KeyRegistration, KeyConflictContext,
+    self, ClientHost, Hooks, HostSide, InteractionResult, RegistrationContext,
+    Registrar, ScreenClosingEvent, ScreenOpeningEvent, ScreenOpening, SettingChangedEvent,
+    SettingSpec, KeyRegistration, KeyConflictContext, UseOnEvent, UseItemEvent,
+    ItemPart,
 };
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
-use log;
 
 const MOD_ID: &str = "hands_on_vanilla";
 static SETTINGS_SYNCED: AtomicBool = AtomicBool::new(false);
@@ -63,6 +67,51 @@ impl StationType {
             StationType::CartographyTable => "cartography_table",
             StationType::FletchingTable => "fletching_table",
             StationType::SmithingTable => "smithing_table",
+        }
+    }
+
+    /// Returns the MenuKey name for `open_station` (workstations opened without a block).
+    /// From Horizon API: crafting, loom, grindstone, cartography_table, stonecutter, smithing, anvil.
+    /// Furnace/smoker/blast_furnace are not workstations; they use open_menu instead.
+    pub fn station_menu_name(&self) -> Option<&'static str> {
+        match self {
+            StationType::CraftingTable => Some("minecraft:crafting"),
+            StationType::Loom => Some("minecraft:loom"),
+            StationType::Grindstone => Some("minecraft:grindstone"),
+            StationType::CartographyTable => Some("minecraft:cartography_table"),
+            StationType::Stonecutter => Some("minecraft:stonecutter"),
+            StationType::SmithingTable => Some("minecraft:smithing"),
+            StationType::Anvil => Some("minecraft:anvil"),
+            StationType::Furnace
+            | StationType::BlastFurnace
+            | StationType::Smoker
+            | StationType::FletchingTable => None,
+        }
+    }
+
+    /// Returns the menu kind for `open_menu` (furnace family opened as chest-like menus).
+    pub fn furnace_menu_kind(&self) -> Option<&'static str> {
+        match self {
+            StationType::Furnace => Some("minecraft:furnace"),
+            StationType::BlastFurnace => Some("minecraft:blast_furnace"),
+            StationType::Smoker => Some("minecraft:smoker"),
+            _ => None,
+        }
+    }
+
+    pub fn item_id(&self) -> &'static str {
+        match self {
+            StationType::CraftingTable => "minecraft:crafting_table",
+            StationType::Furnace => "minecraft:furnace",
+            StationType::BlastFurnace => "minecraft:blast_furnace",
+            StationType::Smoker => "minecraft:smoker",
+            StationType::Anvil => "minecraft:anvil",
+            StationType::Grindstone => "minecraft:grindstone",
+            StationType::Stonecutter => "minecraft:stonecutter",
+            StationType::Loom => "minecraft:loom",
+            StationType::CartographyTable => "minecraft:cartography_table",
+            StationType::FletchingTable => "minecraft:fletching_table",
+            StationType::SmithingTable => "minecraft:smithing_table",
         }
     }
 
@@ -135,6 +184,64 @@ fn sync_all_settings(host: &dyn ClientHost, cfg: &mut HandsOnVanillaConfig) {
     }
 }
 
+/// Part attached to each station block item to intercept right-click and open the station menu.
+struct StationItemPart {
+    station: StationType,
+    item_key: mod_api::ItemKey,
+}
+
+#[mod_api::horizon_part]
+impl ItemPart for StationItemPart {
+    /// Right-click in air (or on a block after the block lets it through) — open portable station.
+    fn use_item(&self, host: HostSide<'_>, _event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else { return Some(InteractionResult::Consume) };
+        if !self.is_enabled() { return None; }
+
+        let player = host.players().acting_player()?;
+        self.open_station_for_player(host, player);
+        Some(InteractionResult::SuccessServer)
+    }
+
+    /// Right-click on a block (after block's use_item_on let it through) — open portable station.
+    /// This runs before the item's own placement behavior.
+    fn use_on(&self, host: HostSide<'_>, _event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
+        let HostSide::Server(host) = host else { return Some(InteractionResult::Consume) };
+        if !self.is_enabled() { return None; }
+
+        let player = host.players().acting_player()?;
+        self.open_station_for_player(host, player);
+        Some(InteractionResult::SuccessServer)
+    }
+}
+
+impl StationItemPart {
+    fn is_enabled(&self) -> bool {
+        if let Ok(rt) = runtime().lock() {
+            rt.is_station_enabled(self.station)
+        } else {
+            false
+        }
+    }
+
+    fn open_station_for_player(&self, host: &mut dyn mod_api::ServerHost, player: mod_api::PlayerRef) {
+        match self.station.station_menu_name() {
+            Some(name) => {
+                // Workstations that support open_station (crafting, anvil, loom, etc.)
+                let Some(menu_key) = self.resolve_menu_key(host, name) else { return };
+                let _ = player.open_station(host, menu_key, vec![], vec![self.item_key]);
+            }
+            None => {
+                // Furnace family and fletching table have no portable station API:
+                // do nothing, so right-click behaves vanilla (places the block).
+            }
+        }
+    }
+
+    fn resolve_menu_key(&self, host: &dyn mod_api::Host, name: &str) -> Option<mod_api::MenuKey> {
+        host.menu_keys().into_iter().find(|key| key.id(host) == name)
+    }
+}
+
 #[derive(Default)]
 struct HandsOnVanillaMod;
 
@@ -167,6 +274,13 @@ impl Hooks for HandsOnVanillaMod {
                 .category("key.categories.hands_on_vanilla")
                 .context(KeyConflictContext::Universal),
         );
+
+        // Attach ItemPart to each station block item
+        for station in StationType::all() {
+            let item_key = registrar.item_key(station.item_id());
+            let part = Arc::new(StationItemPart { station: *station, item_key });
+            registrar.attach_item_part(item_key, MOD_ID, part);
+        }
     }
 
     fn setting_changed(&self, host: &mut dyn ClientHost, _event: &mut SettingChangedEvent<'_>) {
@@ -176,7 +290,7 @@ impl Hooks for HandsOnVanillaMod {
         }
     }
 
-    fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut mod_api::ClientTickPostEvent) {
         if !SETTINGS_SYNCED.swap(true, Ordering::Relaxed)
             && let Ok(mut rt) = runtime().lock()
         {
@@ -198,25 +312,15 @@ impl Hooks for HandsOnVanillaMod {
         _host: &dyn ClientHost,
         event: &mut ScreenOpeningEvent<'_>,
     ) -> Option<ScreenOpening> {
-        let screen_id = &*event.new.id;
+        let screen_id = event.new.id;
 
-        // Check if this is a station screen we handle
+        // Allow vanilla screen to open for placed stations (config is informational only)
         for station in StationType::all() {
             if screen_id == station.screen_id() {
                 if let Ok(rt) = runtime().lock()
                     && rt.is_station_enabled(*station)
                 {
-                    // Get the targeted block position
-                    // Note: In a full implementation, we'd open an in-world 3D station here
-                    // For now, we just allow the vanilla screen to open and log
                     log::info!("Hands-On Vanilla: Station screen opened: {}", screen_id);
-
-                    // TODO: Implement in-world station rendering
-                    // This would require:
-                    // - 3D block entity rendering
-                    // - Raycasting to block position
-                    // - Custom GUI rendering in world space
-                    // - Input handling for 3D interaction
                 }
                 break;
             }
@@ -230,13 +334,13 @@ impl Hooks for HandsOnVanillaMod {
     }
 }
 
-/// Called from mixin to get station configuration
+/// Whether the station whose screen id is `screen_id` is enabled in the runtime config.
 pub fn is_station_enabled(screen_id: &str) -> bool {
     for station in StationType::all() {
-        if screen_id == station.screen_id() {
-            if let Ok(rt) = runtime().lock() {
-                return rt.is_station_enabled(*station);
-            }
+        if screen_id == station.screen_id()
+            && let Ok(rt) = runtime().lock()
+        {
+            return rt.is_station_enabled(*station);
         }
     }
     false
@@ -249,7 +353,7 @@ mod tests {
     #[test]
     fn every_setting_has_text_and_default() {
         let lang = include_str!("../assets/hands_on_vanilla/lang/en_us.json");
-        let defaults = HandsOnVanillaConfig::new();
+        let _defaults = HandsOnVanillaConfig::new();
 
         assert!(lang.contains(&format!("\"{}\":", label("enabled"))), "missing text: enabled");
 

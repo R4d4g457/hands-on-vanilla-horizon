@@ -1,7 +1,7 @@
 id = "hands_on_vanilla"
 name = "Hands-On Vanilla"
 version = "0.1.0"
-description = "Hands-On Vanilla port for Horizon Rust Loader - in-world block stations"
+description = "Hands-On Vanilla port for Horizon Rust Loader - portable station items"
 authors = ["pocky", "port by community"]
 license = "MIT"
 credits = "Original mod by Pocky (MIT License). Port to Horizon Rust Loader"
@@ -15,16 +15,3 @@ capabilities = ["registries"]
 game = "26.4.1"
 horizon = "b7fad5b4222906033b3a3621924169e9256b1eee"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
-
-[[native.mixin]]
-id = "hands_on_stations"
-target = "horizon_client::game::native_hooks::use_item_on_block::Game::native_use_item_on_block"
-kind = "HEAD"
-helper = "src/mixins/station_check.rs"
-bindings = [
-    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
-    { name = "click", ty = "&BlockClick<'_>", value = "&click" },
-    { name = "phase", ty = "UsePhase", value = "phase" },
-    { name = "cancellation_result", ty = "&mut mod_api::InteractionResult", value = "cancellation_result" },
-    { name = "canceled", ty = "&mut bool", value = "canceled" },
-]
