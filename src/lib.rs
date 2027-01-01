@@ -3,9 +3,11 @@
 //! Horizon Rust port of Hands-On Vanilla (MIT License), originally created by Pocky
 //! (https://github.com/Pocky-l/handson-vanilla).
 //!
-//! Behavior: right-clicking in air or on a block while holding a station block item
-//! opens that station's GUI without placing the block. Right-clicking a placed station
-//! block still opens its vanilla screen.
+//! Behavior while holding a station block item:
+//! - right-click in air: opens that station's vanilla menu (no block placed)
+//! - right-click on a block: places the block as vanilla
+//! - sneak + right-click on a block: opens the station menu instead of placing
+//! Right-clicking a placed station block still opens its vanilla screen.
 
 #![deny(unsafe_code)]
 
@@ -184,33 +186,69 @@ fn sync_all_settings(host: &dyn ClientHost, cfg: &mut HandsOnVanillaConfig) {
     }
 }
 
-/// Part attached to each station block item to intercept right-click and open the station menu.
+/// Part attached to each station block item to open its station menu.
+///
+/// Right-click in air opens the station; right-click on a block places it as vanilla;
+/// sneak + right-click on a block opens the station (the click is aimed at the block,
+/// so it must be intercepted before the item's own placement runs).
+/// Both sides answer, so the client's placement prediction matches the server.
 struct StationItemPart {
     station: StationType,
     item_key: mod_api::ItemKey,
 }
 
+// Set when `use_on` saw this click aimed at a block, so the later `use_item`
+// (which fires in air AND after a block click passed through) knows not to open.
+thread_local! {
+    static CLICK_HIT_A_BLOCK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+
 #[mod_api::horizon_part]
 impl ItemPart for StationItemPart {
-    /// Right-click in air (or on a block after the block lets it through) — open portable station.
+    /// Air right-click: open the station. After a block click that nothing consumed,
+    /// `use_item` fires too — skip those via the `use_on` flag so blocks still place.
     fn use_item(&self, host: HostSide<'_>, _event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
-        let HostSide::Server(host) = host else { return Some(InteractionResult::Consume) };
+        if CLICK_HIT_A_BLOCK.with(std::cell::Cell::take) {
+            return None;
+        }
         if !self.is_enabled() { return None; }
-
-        let player = host.players().acting_player()?;
-        self.open_station_for_player(host, player);
-        Some(InteractionResult::SuccessServer)
+        match host {
+            HostSide::Server(host) => {
+                let player = host.players().acting_player()?;
+                self.open_station_for_player(host, player);
+                Some(InteractionResult::SuccessServer)
+            }
+            // Consume the client prediction so it does not swing or use the item.
+            HostSide::Client(_) => Some(InteractionResult::Consume),
+        }
     }
 
-    /// Right-click on a block (after block's use_item_on let it through) — open portable station.
-    /// This runs before the item's own placement behavior.
+    /// Right-click aimed at a block: place normally unless sneaking, which opens the station.
     fn use_on(&self, host: HostSide<'_>, _event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
-        let HostSide::Server(host) = host else { return Some(InteractionResult::Consume) };
+        CLICK_HIT_A_BLOCK.with(|f| f.set(true));
         if !self.is_enabled() { return None; }
 
-        let player = host.players().acting_player()?;
-        self.open_station_for_player(host, player);
-        Some(InteractionResult::SuccessServer)
+        let sneaking = match &host {
+            HostSide::Server(server) => {
+                let Some(player) = server.players().acting_player() else { return None };
+                let host_ref: &dyn mod_api::Host = *server;
+                player.is_secondary_use_active(host_ref) == Some(true)
+            }
+            // The client's own read of the shift key, so its prediction matches.
+            HostSide::Client(client) => client.modifiers().shift(),
+        };
+        if !sneaking {
+            return None; // vanilla placement runs
+        }
+        match host {
+            HostSide::Server(host) => {
+                let player = host.players().acting_player()?;
+                self.open_station_for_player(host, player);
+                Some(InteractionResult::SuccessServer)
+            }
+            HostSide::Client(_) => Some(InteractionResult::Consume),
+        }
     }
 }
 
@@ -223,18 +261,15 @@ impl StationItemPart {
         }
     }
 
+    /// Opens the station menu for `player` on the server. Station types without a
+    /// portable menu API (furnace family, fletching table) do nothing here, so their
+    /// items place as vanilla.
     fn open_station_for_player(&self, host: &mut dyn mod_api::ServerHost, player: mod_api::PlayerRef) {
-        match self.station.station_menu_name() {
-            Some(name) => {
-                // Workstations that support open_station (crafting, anvil, loom, etc.)
-                let Some(menu_key) = self.resolve_menu_key(host, name) else { return };
-                let _ = player.open_station(host, menu_key, vec![], vec![self.item_key]);
-            }
-            None => {
-                // Furnace family and fletching table have no portable station API:
-                // do nothing, so right-click behaves vanilla (places the block).
-            }
-        }
+        let Some(name) = self.station.station_menu_name() else { return };
+        let Some(menu_key) = self.resolve_menu_key(host, name) else { return };
+        // The menu stays valid while the player holds the station item (`keep`),
+        // so closing it by dropping the item works like walking away from a block.
+        let _ = player.open_station(host, menu_key, vec![], vec![self.item_key]);
     }
 
     fn resolve_menu_key(&self, host: &dyn mod_api::Host, name: &str) -> Option<mod_api::MenuKey> {

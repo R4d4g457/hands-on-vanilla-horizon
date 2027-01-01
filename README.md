@@ -4,11 +4,14 @@ A port of the [Hands-On Vanilla](https://github.com/Pocky-l/handson-vanilla) mod
 
 ## Features
 
-- **Portable stations**: right-click in air or on a block while holding a station item
-  opens that station's menu without placing the block:
-  - Crafting Table, Anvil, Grindstone, Stonecutter, Loom, Cartography Table, Smithing Table
-    (opened via Horizon's `open_station` — the full vanilla workstation menu)
-  - Furnace, Blast Furnace, Smoker, Fletching Table place normally (no portable menu API)
+- **Portable stations** while holding a station block item:
+  - **Right-click in air** opens that station's menu without placing the block
+  - **Sneak + right-click on a block** opens the menu instead of placing
+  - **Right-click on a block** (not sneaking) places the block as vanilla
+  - Portable menus: Crafting Table, Anvil, Grindstone, Stonecutter, Loom, Cartography
+    Table, Smithing Table (via Horizon's `open_station` — the full vanilla workstation menu)
+  - Furnace, Blast Furnace, Smoker, Fletching Table have no portable menu API, so they
+    always place normally
 
 - **Per-station configuration** — enable/disable individual stations
 - **Master toggle** — press F7 in-game to turn the mod on/off
