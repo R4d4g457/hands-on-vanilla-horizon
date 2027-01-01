@@ -208,14 +208,18 @@ thread_local! {
 impl ItemPart for StationItemPart {
     /// Air right-click: open the station. After a block click that nothing consumed,
     /// `use_item` fires too — skip those via the `use_on` flag so blocks still place.
-    fn use_item(&self, host: HostSide<'_>, _event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
         if CLICK_HIT_A_BLOCK.with(std::cell::Cell::take) {
             return None;
         }
-        if !self.is_enabled() { return None; }
+        // Furnace family and fletching table have no portable menu: vanilla use runs.
+        if !self.is_enabled() || self.station.station_menu_name().is_none() {
+            return None;
+        }
         match host {
             HostSide::Server(host) => {
-                let player = host.players().acting_player()?;
+                let host_ref: &dyn mod_api::Host = host;
+                let player = event.player_ref(host_ref)?;
                 self.open_station_for_player(host, player);
                 Some(InteractionResult::SuccessServer)
             }
@@ -225,14 +229,16 @@ impl ItemPart for StationItemPart {
     }
 
     /// Right-click aimed at a block: place normally unless sneaking, which opens the station.
-    fn use_on(&self, host: HostSide<'_>, _event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
+    fn use_on(&self, host: HostSide<'_>, event: &mut UseOnEvent<'_>) -> Option<InteractionResult> {
         CLICK_HIT_A_BLOCK.with(|f| f.set(true));
-        if !self.is_enabled() { return None; }
+        if !self.is_enabled() || self.station.station_menu_name().is_none() {
+            return None;
+        }
 
         let sneaking = match &host {
             HostSide::Server(server) => {
-                let Some(player) = server.players().acting_player() else { return None };
                 let host_ref: &dyn mod_api::Host = *server;
+                let Some(player) = event.player_ref(host_ref) else { return None };
                 player.is_secondary_use_active(host_ref) == Some(true)
             }
             // The client's own read of the shift key, so its prediction matches.
@@ -243,7 +249,8 @@ impl ItemPart for StationItemPart {
         }
         match host {
             HostSide::Server(host) => {
-                let player = host.players().acting_player()?;
+                let host_ref: &dyn mod_api::Host = host;
+                let player = event.player_ref(host_ref)?;
                 self.open_station_for_player(host, player);
                 Some(InteractionResult::SuccessServer)
             }
@@ -266,10 +273,15 @@ impl StationItemPart {
     /// items place as vanilla.
     fn open_station_for_player(&self, host: &mut dyn mod_api::ServerHost, player: mod_api::PlayerRef) {
         let Some(name) = self.station.station_menu_name() else { return };
-        let Some(menu_key) = self.resolve_menu_key(host, name) else { return };
+        let Some(menu_key) = self.resolve_menu_key(host, name) else {
+            log::warn!("Hands-On Vanilla: menu key {name} not found");
+            return;
+        };
         // The menu stays valid while the player holds the station item (`keep`),
         // so closing it by dropping the item works like walking away from a block.
-        let _ = player.open_station(host, menu_key, vec![], vec![self.item_key]);
+        if let Err(err) = player.open_station(host, menu_key, vec![], vec![self.item_key]) {
+            log::warn!("Hands-On Vanilla: open_station failed: {err:?}");
+        }
     }
 
     fn resolve_menu_key(&self, host: &dyn mod_api::Host, name: &str) -> Option<mod_api::MenuKey> {
