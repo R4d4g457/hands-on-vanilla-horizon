@@ -282,14 +282,9 @@ impl Hooks for HandsOnVanillaMod {
         }
     }
 
-    /// Intercept right-click on blocks (client-side)
+    /// Intercept right-click on blocks (both sides)
     /// If it's a station block we handle, cancel vanilla block use and open our UI
     fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
-        // Only act on client side
-        let HostSide::Client(client) = host else {
-            return Flow::Continue;
-        };
-
         // Check if mod is enabled
         let Ok(rt) = runtime().lock() else {
             return Flow::Continue;
@@ -301,53 +296,94 @@ impl Hooks for HandsOnVanillaMod {
         let click = event.click;
         let pos = click.pos;
 
-        // Get the client level to read the block at the clicked position
-        let session = client.client_session();
-        let Some(level) = session.client_level() else {
-            return Flow::Continue;
-        };
-
-        let host_ref: &dyn mod_api::Host = client;
-        let Some(block_state) = level.block_state(host_ref, pos) else {
-            return Flow::Continue;
-        };
-
-        // Get the block key from the state (no host needed)
-        let block_key = block_state.block();
-
-        // Check if this is a station block we handle
-        let mut matched_station = None;
-        for station in StationType::all() {
-            if rt.is_station_enabled(*station) {
-                // Check if block matches by comparing block IDs
-                let block_id = station.block_id();
-                let state_block_id = block_key.id(host_ref);
-                if state_block_id == block_id {
-                    matched_station = Some(*station);
-                    break;
-                }
-            }
-        }
-
-        let Some(station) = matched_station else {
-            return Flow::Continue;
-        };
-
-        log::info!("Hands-On Vanilla: Intercepted right-click on {} at {:?}", station.block_id(), pos);
-
-        // Cancel vanilla block use (prevents GUI opening)
+        // Cancel vanilla block use on BOTH sides (prevents GUI opening)
         *event.use_block = TriState::False;
 
-        // Store current station state
-        if let Ok(mut state) = current_station().lock() {
-            *state = Some(StationState {
-                station,
-                block_pos: pos,
-            });
-        }
+        match host {
+            HostSide::Client(client) => {
+                // Get the client level to read the block at the clicked position
+                let session = client.client_session();
+                let Some(level) = session.client_level() else {
+                    return Flow::Continue;
+                };
 
-        // Open our custom mod screen
-        let _ = client.mod_screen_open(MOD_ID);
+                let host_ref: &dyn mod_api::Host = client;
+                let Some(block_state) = level.block_state(host_ref, pos) else {
+                    return Flow::Continue;
+                };
+
+                // Get the block key from the state (no host needed)
+                let block_key = block_state.block();
+
+                // Check if this is a station block we handle
+                let mut matched_station = None;
+                for station in StationType::all() {
+                    if rt.is_station_enabled(*station) {
+                        // Check if block matches by comparing block IDs
+                        let block_id = station.block_id();
+                        let state_block_id = block_key.id(host_ref);
+                        if state_block_id == block_id {
+                            matched_station = Some(*station);
+                            break;
+                        }
+                    }
+                }
+
+                let Some(station) = matched_station else {
+                    return Flow::Continue;
+                };
+
+                log::info!("Hands-On Vanilla (client): Intercepted right-click on {} at {:?}", station.block_id(), pos);
+
+                // Store current station state
+                if let Ok(mut state) = current_station().lock() {
+                    *state = Some(StationState {
+                        station,
+                        block_pos: pos,
+                    });
+                }
+
+                // Open our custom mod screen
+                let _ = client.mod_screen_open(MOD_ID);
+            }
+            HostSide::Server(server) => {
+                // On server: get the acting player's level
+                let Some(player) = server.players().acting_player() else {
+                    return Flow::Continue;
+                };
+                let host_ref: &dyn mod_api::Host = server;
+                let Some(level) = player.level(host_ref) else {
+                    return Flow::Continue;
+                };
+
+                let Some(block_state) = level.block_state(host_ref, pos) else {
+                    return Flow::Continue;
+                };
+
+                // Get the block key from the state (no host needed)
+                let block_key = block_state.block();
+
+                // Check if this is a station block we handle
+                let mut matched_station = None;
+                for station in StationType::all() {
+                    if rt.is_station_enabled(*station) {
+                        // Check if block matches by comparing block IDs
+                        let block_id = station.block_id();
+                        let state_block_id = block_key.id(host_ref);
+                        if state_block_id == block_id {
+                            matched_station = Some(*station);
+                            break;
+                        }
+                    }
+                }
+
+                let Some(station) = matched_station else {
+                    return Flow::Continue;
+                };
+
+                log::info!("Hands-On Vanilla (server): Intercepted right-click on {} at {:?}", station.block_id(), pos);
+            }
+        }
 
         Flow::Continue
     }
